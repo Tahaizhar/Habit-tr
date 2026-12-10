@@ -124,10 +124,12 @@ def current_streak(habit: Habit, now: datetime) -> int:
 
     A streak is alive if the task was completed in the current period, or in
     the previous period (the user still has until the end of the current
-    period to extend it).
+    period to extend it). Check-offs after ``now`` are ignored, so the result
+    is also correct when ``now`` lies in the past (e.g. with ``--as-of``).
     """
     current = habit.periodicity.period_index(now)
-    alive = [run for run in runs(habit.completed_periods()) if run[0] + run[1] - 1 in (current, current - 1)]
+    done = filter(lambda p: p <= current, habit.completed_periods())
+    alive = [run for run in runs(done) if run[0] + run[1] - 1 in (current, current - 1)]
     return alive[-1][1] if alive else 0
 
 

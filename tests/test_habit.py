@@ -79,3 +79,9 @@ def test_completions_are_kept_sorted():
     habit.check_off(at=datetime(2025, 1, 3))
     habit.check_off(at=datetime(2025, 1, 2))
     assert habit.last_completion().completed_at == datetime(2025, 1, 3)
+
+
+def test_blank_note_is_stored_as_none():
+    habit = Habit("Water", "daily", created_at=datetime(2025, 1, 1))
+    assert habit.check_off(at=datetime(2025, 1, 1, 9), note="   ").note is None
+    assert habit.check_off(at=datetime(2025, 1, 1, 10), note=" 2 l ").note == "2 l"

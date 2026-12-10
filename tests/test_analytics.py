@@ -1,12 +1,12 @@
 """Tests for the functional analytics module against the 4-week fixture."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from habit_tracker import Habit, Periodicity
 from habit_tracker import analytics as a
-from habit_tracker.fixtures import FIXTURE_END, FIXTURE_START
+from habit_tracker.fixtures import FIXTURE_END, FIXTURE_START, predefined_habits
 
 from .conftest import AFTER_FIXTURE
 
@@ -152,3 +152,21 @@ def test_analytics_do_not_mutate_input(habits):
     a.longest_streaks(habits)
     a.at_risk(habits, AFTER_FIXTURE)
     assert [list(h.completions) for h in habits] == before
+
+
+def test_current_streak_ignores_check_offs_after_now(by_name):
+    # As of Wed 2025-01-15, "Read 20 pages" was last missed on 2025-01-10, so the
+    # running streak is 11..15 January = 5 days, even though it continues later.
+    assert a.current_streak(by_name["Read 20 pages"], datetime(2025, 1, 15, 12)) == 5
+    assert a.current_streak(by_name["Brush teeth"], datetime(2025, 1, 15, 12)) == 10
+
+
+@pytest.mark.parametrize("offset", range(7))
+def test_shifted_fixture_keeps_known_answers_for_any_weekday(offset):
+    end = date(2026, 11, 30) + timedelta(days=offset)  # Monday ... Sunday
+    shifted = predefined_habits(end=end)
+    after = datetime.combine(end + timedelta(days=1), datetime.min.time())
+    assert [a.longest_streak(h) for h in shifted] == [10, 12, 6, 4, 2]
+    assert [len(a.missed_periods(h, after)) for h in shifted] == [2, 3, 6, 0, 1]
+    assert all(h.created_at <= c.completed_at and c.completed_at.date() <= end
+               for h in shifted for c in h.completions)

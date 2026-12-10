@@ -123,3 +123,55 @@ def test_main_seeds_new_database(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "Loaded 5 predefined habit(s)" in out and "Brush teeth" in out
     assert main(["--db", path, "check", "Nope"]) == 2
+
+
+def test_cli_rejects_check_off_in_the_future(seeded_tracker):
+    with pytest.raises(ValueError, match="future"):
+        cli(seeded_tracker, "check", "Meditate", "--at", "2030-01-01")
+    assert all(c.completed_at <= AFTER_FIXTURE for c in seeded_tracker.get("Meditate").completions)
+
+
+def test_cli_delete_unknown_habit_fails_before_asking(seeded_tracker):
+    with pytest.raises(HabitNotFoundError):
+        cli(seeded_tracker, "delete", "Nope", answers=[])  # no answer needed: it never asks
+
+
+@pytest.mark.parametrize("argv", [["history", "Workout", "--limit", "0"], ["struggle", "--days", "-3"],
+                                  ["heatmap", "Workout", "--weeks", "x"]])
+def test_cli_rejects_non_positive_numbers(argv):
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(argv)
+
+
+def test_interactive_menu_survives_end_of_input(seeded_tracker):
+    def ask(prompt):
+        if prompt.startswith("Choose"):
+            return "4"  # "Show habit details", then input ends while picking a habit
+        raise EOFError
+
+    out = io.StringIO()
+    run(build_parser().parse_args(["menu"]), seeded_tracker, out=out, ask=ask)
+    assert "Bye" in out.getvalue()
+
+
+def test_main_reports_file_errors_without_traceback(tmp_path, capsys):
+    assert main(["--db", str(tmp_path / "missing" / "h.db"), "list"]) == 2
+    assert "Error:" in capsys.readouterr().err
+    db = str(tmp_path / "h.db")
+    assert main(["--db", db, "export", str(tmp_path / "missing" / "out.json")]) == 2
+    assert "Error:" in capsys.readouterr().err
+
+
+def test_main_seeds_relative_to_as_of(tmp_path, capsys):
+    path = str(tmp_path / "past.db")
+    assert main(["--db", path, "--as-of", "2025-03-10", "longest"]) == 0
+    assert "'Read 20 pages' with 12 days" in capsys.readouterr().out
+    with HabitRepository(path) as repo:
+        last = max(c.completed_at for h in repo.all() for c in h.completions)
+    assert last.date().isoformat() == "2025-03-09"
+
+
+def test_momentum_with_no_habits(repository):
+    out = io.StringIO()
+    run(build_parser().parse_args(["momentum"]), HabitTracker(repository), out=out)
+    assert "No habits yet." in out.getvalue()
