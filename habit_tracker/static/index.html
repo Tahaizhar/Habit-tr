@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Habit Tracker · Student Planner</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#3d5afe">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planner">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #6b7385; --line: #e4e7ee;
+    --accent: #3d5afe; --good: #1b9e5a; --warn: #d9822b; --bad: #d64545;
+    --uni: #3d5afe; --work: #8e44ad; --personal: #16a085; --health: #1b9e5a;
+    --finance: #d9822b; --social: #e84393; --other: #7f8c8d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12151c; --card: #1b2029; --ink: #e8ebf2; --muted: #98a0b3; --line: #2a303c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1180px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0 12px 0 0; }
+  .daynav { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  @media (max-width: 600px) { .daynav strong { min-width: 0; flex: 1; } #pick { display: none; } }
+  .daynav strong { min-width: 220px; text-align: center; }
+  nav.tabs { max-width: 1180px; margin: 0 auto; padding: 0 16px; display: flex; gap: 4px; overflow-x: auto; }
+  nav.tabs button { border: 0; background: none; padding: 10px 12px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 600; cursor: pointer; white-space: nowrap; }
+  nav.tabs button.on { color: var(--accent); border-color: var(--accent); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); align-items: start; }
+  .cols { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); align-items: start; }
+  .cols > .col { display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  ul.list { list-style: none; margin: 0; padding: 0; }
+  ul.list li { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  ul.list li:last-child { border-bottom: 0; }
+  ul.list li .grow { flex: 1; min-width: 0; }
+  .done .title { text-decoration: line-through; color: var(--muted); }
+  input, select, button, textarea { font: inherit; color: inherit; }
+  input, select, textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+  button { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.icon { padding: 2px 8px; border: 0; background: none; color: var(--muted); }
+  button.icon:hover { color: var(--bad); }
+  form.row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  form.row > input[type=text], form.row > input:not([type]) { flex: 1 1 160px; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--good); }
+  .pill { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; color: #fff; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+  .c-university, .k-class { background: var(--uni); } .c-work, .k-shift { background: var(--work); }
+  .c-personal { background: var(--personal); } .c-health { background: var(--health); }
+  .c-finance { background: var(--finance); } .c-social, .k-social { background: var(--social); }
+  .c-other, .k-other { background: var(--other); } .k-study { background: var(--personal); } .k-exam { background: var(--bad); }
+  .p-high { color: var(--bad); font-weight: 700; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+  .stat .v { font-size: 22px; font-weight: 700; }
+  .stat .l { font-size: 12px; color: var(--muted); }
+  .meter { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .meter > div { height: 100%; background: var(--good); }
+  .meter.over > div { background: var(--bad); }
+  .routine { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .routine.complete { border-color: var(--good); }
+  .routine header { position: static; background: none; border: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .week { display: grid; grid-template-columns: repeat(7, minmax(130px, 1fr)); gap: 8px; overflow-x: auto; }
+  .week .col { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; min-height: 140px; }
+  .week .col.today { border-color: var(--accent); }
+  .ev { border-left: 4px solid var(--other); padding: 4px 6px; margin: 6px 0; background: var(--bg); border-radius: 6px; font-size: 13px; }
+  .ev.class { border-color: var(--uni); } .ev.shift { border-color: var(--work); } .ev.exam { border-color: var(--bad); }
+  .ev.study { border-color: var(--personal); } .ev.social { border-color: var(--social); }
+  .due-soon { color: var(--bad); font-weight: 700; }
+  .ev.clash, li.clash { outline: 2px solid var(--bad); outline-offset: -2px; }
+  li.clash { padding-left: 8px !important; padding-right: 8px !important; border-radius: 8px; }
+  .clash-note { color: var(--bad); font-size: 12px; font-weight: 700; }
+  .banner { background: #fff4e0; color: #7a4a00; border: 1px solid #f0d199; border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; }
+  @media (prefers-color-scheme: dark) { .banner { background: #3a2c12; color: #f5d9a8; border-color: #6b5020; } }
+  input[type=checkbox]:disabled { opacity: .55; cursor: not-allowed; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--bad); color: #fff; padding: 10px 16px; border-radius: 10px; display: none; z-index: 10; }
+  .checkin-grid { display: grid; grid-template-columns: 1fr 110px; gap: 8px 12px; align-items: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .hidden { display: none !important; }
+  .lvl { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; cursor: pointer; border: 0; background: none; }
+  .lvl .num { background: var(--accent); color: #fff; border-radius: 99px; padding: 2px 9px; font-weight: 700; }
+  .lvl .meter { width: 90px; }
+  .lvl .meter > div { background: var(--accent); }
+  .acct { font-size: 13px; }
+  .cal { display: grid; grid-template-rows: repeat(7, 11px); grid-auto-flow: column; grid-auto-columns: 11px; gap: 3px; margin: 6px 0 2px; }
+  .cal i { border-radius: 2px; background: var(--line); }
+  .cal i.done { background: var(--good); } .cal i.period { background: #8fd3ae; } .cal i.skip { background: #b8c4ff; }
+  .cal i.future, .cal i.before { background: transparent; }
+  .legend { display: flex; gap: 10px; font-size: 12px; color: var(--muted); align-items: center; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
+  .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .badge { border: 1px solid var(--line); border-radius: 10px; padding: 10px; text-align: center; }
+  .badge .ic { font-size: 28px; }
+  .badge.locked { opacity: .45; filter: grayscale(1); }
+  .count { font-size: 12px; font-weight: 700; color: var(--accent); }
+  .timer { font-size: 54px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+  #auth { position: fixed; inset: 0; background: var(--bg); z-index: 20; display: grid; place-items: center; padding: 16px; }
+  #auth .card { width: min(380px, 100%); }
+  #auth input { width: 100%; margin: 4px 0 10px; }
+  #auth .switch { background: none; border: 0; color: var(--accent); padding: 0; }
+  .income { color: var(--good); } .expense { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>📘 Student Planner</h1>
+    <div class="daynav">
+      <button id="prev" title="Previous day">‹</button>
+      <strong id="daylabel">…</strong>
+      <button id="next" title="Next day">›</button>
+      <button id="todayBtn">Today</button>
+      <input type="date" id="pick">
+    </div>
+    <button class="lvl" id="lvl" title="Your level, XP and badges"></button>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="today" class="on">Today</button>
+    <button data-tab="week">Week</button>
+    <button data-tab="uni">Uni &amp; study</button>
+    <button data-tab="work">Work &amp; money</button>
+    <button data-tab="habits">Habits &amp; routines</button>
+    <button data-tab="health">Check-in</button>
+    <button data-tab="progress">Progress</button>
+  </nav>
+</header>
+
+<main>
+  <div class="banner hidden" id="banner"></div>
+  <!-- ============================ TODAY ============================ -->
+  <section data-panel="today">
+    <div class="stats" id="todayStats"></div>
+    <div class="cols">
+      <div class="col">
+        <div class="card">
+          <h2>Tasks <span class="muted small" id="taskCount"></span></h2>
+          <div id="overdueBox"></div>
+          <ul class="list" id="tasks"></ul>
+          <form class="row" id="taskForm">
+            <input name="title" placeholder="Add a task for this day…" required>
+            <select name="category"></select>
+            <select name="priority"></select>
+            <button class="primary">Add</button>
+          </form>
+        </div>
+        <div class="card">
+          <h2>Coming up <span class="muted small">assignments &amp; exams, next 30 days</span></h2>
+          <ul class="list" id="deadlinesToday"></ul>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <h2>Schedule</h2>
+          <ul class="list" id="agenda"></ul>
+        </div>
+        <div class="card">
+          <h2>Habits</h2>
+          <ul class="list" id="habitsToday"></ul>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <h2>Routines</h2>
+          <div id="routinesToday"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ WEEK ============================ -->
+  <section data-panel="week" class="hidden">
+    <div class="stats" id="weekStats"></div>
+    <div class="week" id="weekGrid"></div>
+    <div class="grid" style="margin-top:16px">
+      <div class="card">
+        <h2>Add to timetable</h2>
+        <form class="row" id="eventForm">
+          <input name="title" placeholder="e.g. Statistics lecture / Café shift" required>
+          <select name="kind"></select>
+          <select name="repeat"><option value="weekly">Every week</option><option value="once">One time</option></select>
+          <select name="weekday"></select>
+          <input name="on" type="date" class="hidden">
+          <input name="start" type="time" required value="09:00">
+          <input name="end" type="time" required value="11:00">
+          <input name="location" placeholder="Room / place">
+          <input name="hourly_rate" type="number" step="0.01" min="0" placeholder="€/h (shifts)" class="hidden">
+          <button class="primary">Add</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>All timetable entries</h2>
+        <ul class="list" id="eventList"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ UNI ============================ -->
+  <section data-panel="uni" class="hidden">
+    <div class="grid">
+      <div class="card">
+        <h2>Assignments &amp; exams</h2>
+        <ul class="list" id="deadlines"></ul>
+        <form class="row" id="deadlineForm">
+          <input name="title" placeholder="e.g. Databases assignment 2" required>
+          <input name="course" placeholder="Course">
+          <select name="kind"><option value="assignment">Assignment</option><option value="exam">Exam</option></select>
+          <input name="task_day" type="date" required>
+          <button class="primary">Add</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Focus timer <span class="muted small">logs the session when it ends</span></h2>
+        <div class="timer" id="timer">25:00</div>
+        <div class="row" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
+          <input id="focusCourse" placeholder="Course" list="courseList" style="flex:1 1 140px">
+          <select id="focusLen"><option value="25">25 min</option><option value="50">50 min</option><option value="15">15 min</option><option value="90">90 min</option></select>
+          <button class="primary" id="focusStart">Start</button>
+          <button id="focusReset">Reset</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Study time this week</h2>
+        <table id="studyTable"></table>
+        <form class="row" id="studyForm">
+          <input name="course" placeholder="Course" required list="courseList">
+          <datalist id="courseList"></datalist>
+          <input name="minutes" type="number" min="5" step="5" value="45" required style="width:90px">
+          <input name="note" placeholder="What did you do?">
+          <button class="primary">Log session</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Classes this week</h2>
+        <ul class="list" id="classList"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ WORK & MONEY ============================ -->
+  <section data-panel="work" class="hidden">
+    <div class="stats" id="moneyStats"></div>
+    <div class="grid">
+      <div class="card">
+        <h2>Shifts this week</h2>
+        <ul class="list" id="shiftList"></ul>
+        <p class="muted small">Add or change shifts in the Week tab (kind “shift”, with an hourly rate).</p>
+      </div>
+      <div class="card">
+        <h2>Add income or expense <span class="muted small">for the selected day</span></h2>
+        <form class="row" id="moneyForm">
+          <select name="type"><option value="expense">Expense</option><option value="income">Income</option></select>
+          <input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount €" required style="width:120px">
+          <select name="category"></select>
+          <input name="note" placeholder="Note">
+          <button class="primary">Add</button>
+        </form>
+        <h2 style="margin-top:16px">Recent</h2>
+        <ul class="list" id="moneyList"></ul>
+      </div>
+      <div class="card">
+        <h2>Spending by category <span class="muted small" id="monthLabel"></span></h2>
+        <div id="budget"></div>
+        <form class="row" id="limitForm">
+          <select name="category"></select>
+          <input name="monthly" type="number" min="1" step="1" placeholder="Monthly limit €" required>
+          <button>Set limit</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ HABITS & ROUTINES ============================ -->
+  <section data-panel="habits" class="hidden">
+    <div class="grid">
+      <div class="card">
+        <h2>Habits</h2>
+        <table id="habitTable"></table>
+        <form class="row" id="habitForm">
+          <input name="name" placeholder="New habit, e.g. Drink 2 L water" required>
+          <select name="periodicity"><option>daily</option><option>weekly</option><option>monthly</option></select>
+          <label class="small muted" style="display:flex;align-items:center;gap:4px">times per period
+            <input name="target" type="number" min="1" max="50" value="1" style="width:64px"></label>
+          <input name="description" placeholder="Task description">
+          <button class="primary">Create</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Routines</h2>
+        <div id="routinesAll"></div>
+        <h2 style="margin-top:14px">New routine</h2>
+        <form id="routineForm">
+          <div class="row" style="display:flex;gap:6px;flex-wrap:wrap">
+            <input name="name" placeholder="e.g. Sunday weekly review" required style="flex:1">
+            <select name="time_of_day"></select>
+          </div>
+          <textarea name="steps" rows="4" style="width:100%;margin-top:6px" placeholder="One step per line. Start a line with @ to link a habit, e.g.&#10;@Meditate&#10;Clean desk&#10;Plan next week's study blocks"></textarea>
+          <button class="primary">Create routine</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Your data <span class="muted small acct" id="acctName"></span></h2>
+        <p class="small muted" id="dataNote">Everything is saved in <code>habits.db</code> next to the app, only on this computer.</p>
+        <p class="small muted">Delete single items with ✕, or erase everything to start with an empty planner.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <a href="/api/export" download><button type="button">Download my data (JSON)</button></a>
+          <button id="resetBtn">Erase all data…</button>
+        </div>
+        <div id="acctBox" class="hidden" style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap">
+          <button id="logoutBtn">Log out</button>
+          <button id="pwBtn">Change password</button>
+          <button id="delBtn">Delete account…</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ PROGRESS ============================ -->
+  <section data-panel="progress" class="hidden">
+    <div class="stats" id="levelStats"></div>
+    <div class="grid">
+      <div class="card">
+        <h2>Badges <span class="muted small" id="badgeCount"></span></h2>
+        <div class="badges" id="badges"></div>
+        <p class="small muted">XP: 10 per completed habit period, 20 per streak milestone, 5 per task, 25 per assignment or exam,
+          15 per full routine, 1 per 10 min of study, 3 per check-in day.</p>
+      </div>
+      <div class="card">
+        <h2>Habit calendars <span class="muted small">last 16 weeks</span></h2>
+        <div class="legend"><span><i style="background:var(--good)"></i>checked off</span><span><i style="background:#8fd3ae"></i>period done</span>
+          <span><i style="background:#b8c4ff"></i>skipped</span><span><i style="background:var(--line)"></i>missed</span></div>
+        <div id="calendars"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ CHECK-IN ============================ -->
+  <section data-panel="health" class="hidden">
+    <div class="grid">
+      <div class="card">
+        <h2>Daily check-in <span class="muted small" id="checkinDay"></span></h2>
+        <form id="checkinForm">
+          <div class="checkin-grid" id="checkinFields"></div>
+          <button class="primary" style="margin-top:12px">Save check-in</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Last 7 days</h2>
+        <table id="checkinSummary"></table>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<div id="auth" class="hidden">
+  <form class="card" id="authForm">
+    <h2 style="font-size:20px">📘 Student Planner</h2>
+    <p class="muted small" id="authIntro">Log in to your planner.</p>
+    <label>Username<input name="username" autocomplete="username" required minlength="3" maxlength="32"></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required minlength="8"></label>
+    <label id="examplesRow" class="small hidden"><input type="checkbox" name="examples" checked style="width:auto;margin-right:6px">Start with example data (you can erase it later)</label>
+    <button class="primary" style="width:100%;margin-top:6px" id="authSubmit">Log in</button>
+    <p class="small" style="margin-top:12px;text-align:center"><span id="authSwitchText">New here?</span>
+      <button type="button" class="switch" id="authSwitch">Create an account</button></p>
+  </form>
+</div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const euro = n => "€" + Number(n).toFixed(2);
+const pad = n => String(n).padStart(2, "0");
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const localISO = () => iso(new Date());
+let day = localISO(), S = null;
+
+let toastTimer;
+function toast(msg, good = false) {
+  const t = $("#toast"); t.textContent = msg; t.style.background = good ? "var(--good)" : "var(--bad)";
+  t.style.display = "block"; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = "none", 4000);
+}
+
+let ME = {multi_user: false, user: null};
+const OFFLINE = () => ME.multi_user ? "Can't reach the planner. Check your internet connection and try again."
+  : "Can't reach the planner. Is the app still running? Start it again, then reload this page.";
+const clientTime = () => { const d = new Date(); return `${iso(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+async function api(path, body) {
+  const opts = {headers: {"X-Client-Time": clientTime()}};
+  if (body !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  let r, j;
+  try { r = await fetch(path, opts); j = await r.json(); } catch (e) { toast(OFFLINE()); return null; }
+  if (r.status === 401 && ME.multi_user) { showAuth(true); return null; }
+  if (!r.ok) { toast(j.error || "Something went wrong"); if (S) render(); return null; }
+  return j;
+}
+async function load() { const j = await api("/api/state?day=" + day); if (j) { S = j; render(); } }
+async function act(action, data = {}) {
+  const j = await api("/api/action", {action, day, ...data});
+  if (!j) return false;
+  S = j; render(); return true;
+}
+// ------------------------------------------------------------------ accounts
+let signingUp = false;
+function showAuth(show) {
+  $("#auth").classList.toggle("hidden", !show);
+  if (show) setAuthMode(signingUp);
+}
+function setAuthMode(up) {
+  signingUp = up;
+  $("#authIntro").textContent = up ? "Create your free account. Your planner is private to you." : "Log in to your planner.";
+  $("#authSubmit").textContent = up ? "Create account" : "Log in";
+  $("#authSwitchText").textContent = up ? "Already have an account?" : "New here?";
+  $("#authSwitch").textContent = up ? "Log in" : "Create an account";
+  $("#examplesRow").classList.toggle("hidden", !up);
+  $("#authForm [name=password]").autocomplete = up ? "new-password" : "current-password";
+}
+$("#authSwitch").onclick = () => setAuthMode(!signingUp);
+$("#authForm").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  const j = await api(signingUp ? "/api/signup" : "/api/login",
+    {username: f.username.value, password: f.password.value, examples: f.examples.checked});
+  if (!j) return;
+  f.password.value = ""; ME.user = j.user; showAuth(false); renderAccount();
+  day = localISO(); load(); if (signingUp) toast(`Welcome, ${j.user}!`, true);
+};
+function renderAccount() {
+  $("#acctBox").classList.toggle("hidden", !ME.multi_user);
+  $("#acctName").textContent = ME.user ? "· " + ME.user : "";
+  $("#dataNote").innerHTML = ME.multi_user ? "Your planner is private to your account. Download a copy any time."
+    : "Everything is saved in <code>habits.db</code> next to the app, only on this computer.";
+}
+$("#logoutBtn").onclick = async () => { if (await api("/api/logout", {})) { ME.user = null; S = null; signingUp = false; showAuth(true); } };
+$("#pwBtn").onclick = async () => {
+  const old = prompt("Current password"); if (old === null) return;
+  const nw = prompt("New password (at least 8 characters)"); if (nw === null) return;
+  if (await api("/api/password", {old, new: nw})) { toast("Password changed. Please log in again.", true); ME.user = null; signingUp = false; showAuth(true); }
+};
+$("#delBtn").onclick = async () => {
+  const pw = prompt("Deleting your account erases all your data for good. Download a copy first if you want one.\n\nEnter your password to delete your account:");
+  if (pw === null) return;
+  if (await api("/api/delete_account", {password: pw})) { ME.user = null; S = null; setAuthMode(true); showAuth(true); toast("Account deleted.", true); }
+};
+function editHabit(name) {
+  const h = S.habits.find(x => x.name === name); if (!h) return;
+  const newName = prompt("Habit name", h.name); if (newName === null) return;
+  const target = prompt(`How many times per ${h.unit}?`, h.target); if (target === null) return;
+  const description = prompt("Description", h.description); if (description === null) return;
+  act("habit_edit", {name, new_name: newName.trim(), target: parseInt(target, 10) || 1, description});
+}
+function editTask(id) {
+  const t = [...S.tasks, ...S.overdue, ...S.deadlines].find(x => x.id === id); if (!t) return;
+  const title = prompt("Task title", t.title); if (title === null || !title.trim()) return;
+  act("task_edit", {id, title: title.trim()});
+}
+function shift(days) { const d = new Date(day + "T12:00"); d.setDate(d.getDate() + days); day = iso(d); load(); }
+
+function options(sel, values, labels) {
+  if (sel.dataset.filled === values.join()) return;
+  const cur = sel.value;
+  sel.innerHTML = values.map((v, i) => `<option value="${esc(v)}">${esc(labels ? labels[i] : v)}</option>`).join("");
+  sel.dataset.filled = values.join(); if (values.includes(cur)) sel.value = cur;
+}
+const pill = (cls, text) => `<span class="pill ${cls}">${esc(text)}</span>`;
+
+function taskLi(t, extra = "") {
+  const meta = t.kind !== "todo" ? "" : t.course;
+  return `<li class="${t.done ? "done" : ""}">
+    <input type="checkbox" ${t.done ? "checked" : ""} onchange="act('task_toggle',{id:${t.id}})">
+    <div class="grow"><span class="title ${t.priority === "high" ? "p-high" : ""}">${esc(t.title)}</span>
+      ${meta ? `<span class="muted small"> · ${esc(meta)}</span>` : ""} ${extra}</div>
+    ${t.kind !== "todo" ? pill("k-" + (t.kind === "exam" ? "exam" : "class"), t.kind) : pill("c-" + t.category, t.category)}
+    <button class="icon" title="Rename" onclick="editTask(${t.id})">✎</button>
+    ${t.done ? "" : `<button class="icon" title="Move to next day" onclick="act('task_tomorrow',{id:${t.id}})">→</button>`}
+    <button class="icon" title="Delete" onclick="act('task_delete',{id:${t.id}})">✕</button></li>`;
+}
+function eventLi(e, del = false) {
+  const pay = e.kind === "shift" && e.hourly_rate ? ` · ${e.hours}h · ${euro(e.pay)}` : "";
+  return `<li class="${e.clash ? "clash" : ""}"><div class="grow"><strong>${e.start}–${e.end}</strong> ${esc(e.title)}
+    <span class="muted small">${e.location ? " · " + esc(e.location) : ""}${pay}${del ? " · " + esc(e.when) : ""}</span>
+    ${e.clash ? '<div class="clash-note">Overlaps another entry</div>' : ""}</div>
+    ${pill("k-" + e.kind, e.kind)}${del ? `<button class="icon" onclick="act('event_delete',{id:${e.id}})">✕</button>` : ""}</li>`;
+}
+function routineBox(r) {
+  const done = r.steps.filter(s => s.done).length;
+  const lock = s => S.is_future || (s.habit && s.done);
+  const steps = r.steps.map(s => `<li class="${s.done ? "done" : ""}">
+      <input type="checkbox" ${s.done ? "checked" : ""} ${lock(s) ? "disabled" : ""}
+        title="${s.habit && s.done ? "Habit already checked off" : ""}" onchange="act('routine_tick',{name:${esc(JSON.stringify(r.name))},n:${s.n},done:this.checked})">
+      <span class="grow title">${esc(s.label)}</span>${s.habit ? `<span class="muted small">habit</span>` : ""}</li>`).join("");
+  return `<div class="routine ${r.done ? "complete" : ""}">
+    <header><div><strong>${esc(r.name)}</strong> <span class="muted small">${r.time_of_day} · ${done}/${r.steps.length}
+      · streak ${r.streak}d (best ${r.best})</span></div>
+      ${r.done ? "✅" : S.is_future || !r.steps.length ? "" : `<button onclick="act('routine_complete',{name:${esc(JSON.stringify(r.name))}})">Done all</button>`}</header>
+    <ul class="list">${steps || '<li class="muted">No steps yet.</li>'}</ul></div>`;
+}
+const stat = (v, l) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+
+function render() {
+  const o = S.options;
+  $("#daylabel").textContent = S.label + (S.is_today ? " (today)" : "");
+  const banner = $("#banner");
+  banner.classList.toggle("hidden", S.is_today);
+  banner.innerHTML = S.is_future ? "You're looking at a future day: plan tasks, shifts and deadlines here. Habits and routines can be ticked on the day itself."
+    : `You're looking at a past day. Ticking things here logs them for ${esc(S.label)}. <button onclick="day=localISO();load()">Back to today</button>`;
+  $("#pick").value = S.day;
+  // --- today
+  const open = S.tasks.filter(t => !t.done).length;
+  const habitsDone = S.habits.filter(h => h.done).length;
+  const routinesDone = S.routines.filter(r => r.done).length;
+  const shiftsToday = S.agenda.filter(e => e.kind === "shift");
+  $("#todayStats").innerHTML = stat(`${S.tasks.length - open}/${S.tasks.length}`, "tasks done")
+    + stat(`${habitsDone}/${S.habits.length}`, "habits done this period")
+    + stat(`${routinesDone}/${S.routines.length}`, "routines complete")
+    + stat(S.agenda.filter(e => e.kind === "class").length, "classes today")
+    + stat(shiftsToday.length ? shiftsToday.reduce((a, e) => a + e.hours, 0) + "h" : "–", "work today")
+    + stat(S.deadlines.length ? `${S.deadlines[0].days_left}d` : "–", S.deadlines.length ? "to " + S.deadlines[0].title : "no deadlines");
+  $("#taskCount").textContent = `${open} open`;
+  $("#tasks").innerHTML = S.tasks.map(t => taskLi(t)).join("") || '<li class="muted">Nothing planned. Add a task below.</li>';
+  $("#overdueBox").innerHTML = S.overdue.length ? `<div class="small" style="margin-bottom:6px"><span class="due-soon">${S.overdue.length} overdue</span>
+      <button onclick="act('carry_over')">Move all to this day</button></div>
+      <ul class="list">${S.overdue.map(t => taskLi(t, `<span class="due-soon small">from ${t.day}</span>`)).join("")}</ul><hr style="border:0;border-top:1px solid var(--line)">` : "";
+  options($("#taskForm [name=category]"), ["personal", ...o.categories.filter(c => c !== "personal")]);
+  options($("#taskForm [name=priority]"), ["normal", "high", "low"]);
+  $("#agenda").innerHTML = S.agenda.map(e => eventLi(e)).join("") || '<li class="muted">No classes or shifts. Add them in the Week tab.</li>';
+  $("#routinesToday").innerHTML = S.routines.map(routineBox).join("") || '<p class="muted">No routines yet.</p>';
+  $("#habitsToday").innerHTML = S.habits.map(h => {
+    const n = esc(JSON.stringify(h.name));
+    const control = h.target > 1 && !h.done
+      ? `<button title="Log one" ${S.is_future ? "disabled" : ""} onclick="act('habit_check',{name:${n}})">+1</button>`
+      : `<input type="checkbox" ${h.done ? "checked disabled" : S.is_future ? "disabled" : ""} onchange="act('habit_check',{name:${n}})">`;
+    const progress = h.target > 1 ? ` <span class="count">${h.count}/${h.target}</span>` : "";
+    const skip = h.skipped ? `<button class="icon" title="Undo skip" onclick="act('habit_skip',{name:${n},skip:false})">↺ skipped</button>`
+      : !h.done && !S.is_future ? `<button class="icon" title="Rest day: skip this ${h.unit} without breaking the streak" onclick="act('habit_skip',{name:${n}})">skip</button>` : "";
+    return `<li class="${h.done ? "done" : ""}">${control}
+      <div class="grow"><span class="title">${esc(h.name)}</span>${progress} <span class="muted small">${h.periodicity} · 🔥 ${h.streak} ${h.unit}${h.streak === 1 ? "" : "s"}</span>
+      ${h.at_risk ? '<span class="due-soon small"> · streak at risk</span>' : ""}</div>${skip}</li>`;
+  }).join("") || '<li class="muted">No habits yet. Create one in Habits &amp; routines.</li>';
+  const dueLabel = t => new Date(t.day + "T12:00").toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short"});
+  const dl = S.deadlines.map(t => taskLi(t, `<div class="${t.days_left <= 3 ? "due-soon" : "muted"} small">${t.course ? esc(t.course) + " · " : ""}${dueLabel(t)} · ${t.days_left === 0 ? "due today" : "in " + t.days_left + (t.days_left === 1 ? " day" : " days")}</div>`)).join("")
+    || '<li class="muted">No assignments or exams in the next 30 days.</li>';
+  $("#deadlinesToday").innerHTML = dl;
+  // --- week
+  $("#weekStats").innerHTML = stat(S.class_hours_week + "h", "class time this week")
+    + stat(S.work_week.hours + "h", `work this week (${S.work_week.shifts} shifts)`)
+    + stat(euro(S.work_week.pay), "expected pay this week")
+    + stat(euro(S.work_month.pay), "expected pay this month");
+  $("#weekGrid").innerHTML = S.week.map(d => `<div class="col ${d.day === S.day ? "today" : ""}">
+      <strong class="small">${d.label}</strong>${d.events.map(e => `<div class="ev ${e.kind} ${e.clash ? "clash" : ""}" title="${e.clash ? "Overlaps another entry" : ""}"><b>${e.start}–${e.end}</b><br>${esc(e.title)}</div>`).join("") || '<div class="muted small">free</div>'}</div>`).join("");
+  options($("#eventForm [name=kind]"), o.event_kinds);
+  options($("#eventForm [name=weekday]"), o.weekdays, ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]);
+  $("#eventList").innerHTML = S.events.map(e => eventLi(e, true)).join("") || '<li class="muted">Empty.</li>';
+  // --- uni
+  $("#deadlines").innerHTML = dl;
+  const totalStudy = S.study_week.reduce((a, s) => a + s.minutes, 0);
+  $("#studyTable").innerHTML = "<tr><th>Course</th><th>Time</th></tr>" + S.study_week.map(s =>
+      `<tr><td>${esc(s.course)}</td><td>${Math.floor(s.minutes / 60)}h ${s.minutes % 60}m</td></tr>`).join("")
+      + `<tr><th>Total</th><th>${Math.floor(totalStudy / 60)}h ${totalStudy % 60}m</th></tr>`;
+  const courses = [...new Set([...S.study_week.map(s => s.course), ...S.deadlines.map(t => t.course).filter(Boolean)])];
+  $("#courseList").innerHTML = courses.map(c => `<option value="${esc(c)}">`).join("");
+  const classes = S.week.flatMap(d => d.events.filter(e => e.kind === "class").map(e => ({...e, d: d.label})));
+  $("#classList").innerHTML = classes.map(e => `<li><div class="grow"><strong>${e.d}</strong> ${e.start}–${e.end} ${esc(e.title)}
+      <span class="muted small">${esc(e.location)}</span></div></li>`).join("") || '<li class="muted">No classes in the timetable.</li>';
+  // --- work & money
+  const m = S.money;
+  $("#moneyStats").innerHTML = stat(euro(m.income), `income ${m.month}`) + stat(euro(m.expenses), `spent ${m.month}`)
+    + stat(`<span class="${m.balance >= 0 ? "income" : "expense"}">${euro(m.balance)}</span>`, "balance this month")
+    + stat(euro(S.work_month.pay), `planned shift pay (${S.work_month.hours}h)`);
+  const shifts = S.week.flatMap(d => d.events.filter(e => e.kind === "shift").map(e => ({...e, d: d.label})));
+  $("#shiftList").innerHTML = shifts.map(e => `<li><div class="grow"><strong>${e.d}</strong> ${e.start}–${e.end} ${esc(e.title)}</div>
+      <span class="small">${e.hours}h${e.hourly_rate ? " · " + euro(e.pay) : ""}</span></li>`).join("") || '<li class="muted">No shifts this week.</li>';
+  const mf = $("#moneyForm");
+  options(mf.category, mf.type.value === "income" ? o.income_categories : o.expense_categories);
+  options($("#limitForm [name=category]"), o.expense_categories);
+  $("#moneyList").innerHTML = S.recent_money.map(e => `<li><div class="grow">${esc(e.category)} <span class="muted small">${e.day}${e.note ? " · " + esc(e.note) : ""}</span></div>
+      <span class="${e.is_income ? "income" : "expense"}">${e.is_income ? "+" : "−"}${euro(e.amount)}</span>
+      <button class="icon" onclick="act('money_delete',{id:${e.id}})">✕</button></li>`).join("") || '<li class="muted">No entries yet.</li>';
+  $("#monthLabel").textContent = m.month;
+  $("#budget").innerHTML = m.categories.map(c => {
+    const pct = c.limit ? Math.min(100, 100 * c.spent / c.limit) : 0;
+    return `<div style="margin:8px 0"><div class="small" style="display:flex;justify-content:space-between"><span>${esc(c.category)}</span>
+      <span class="${c.over ? "expense" : ""}">${euro(c.spent)}${c.limit ? " / " + euro(c.limit) : ""}
+      ${c.limit ? `<button class="icon" title="Remove limit" onclick="act('limit_remove',{category:'${c.category}'})">✕</button>` : ""}</span></div>
+      ${c.limit ? `<div class="meter ${c.over ? "over" : ""}"><div style="width:${pct}%"></div></div>` : ""}</div>`;
+  }).join("") || '<p class="muted">Nothing spent this month.</p>';
+  // --- habits & routines
+  $("#habitTable").innerHTML = "<tr><th>Habit</th><th>Goal</th><th>Streak</th><th>Best</th><th>30 days</th><th>Momentum</th><th></th></tr>"
+    + S.habits.map(h => `<tr><td>${esc(h.name)}<div class="muted small">${esc(h.description)}</div></td><td>${h.target}× ${h.unit}</td>
+      <td>${h.streak}</td><td>${h.best}</td><td>${h.rate30}%</td><td>${h.momentum}/100</td>
+      <td style="white-space:nowrap"><button class="icon" title="Edit name, description or goal" onclick="editHabit(${esc(JSON.stringify(h.name))})">✎</button><button class="icon" title="Delete habit" onclick="if(confirm('Delete this habit and all its history?'))act('habit_delete',{name:${esc(JSON.stringify(h.name))}})">✕</button></td></tr>`).join("");
+  $("#routinesAll").innerHTML = S.routines.map(r => routineBox(r).replace("</header>",
+      `</header><div class="small" style="text-align:right"><button class="icon" onclick="if(confirm('Delete this routine?'))act('routine_delete',{name:${esc(JSON.stringify(r.name))}})">delete routine</button></div>`)).join("");
+  options($("#routineForm [name=time_of_day]"), o.times_of_day);
+  // --- level & progress
+  const R = S.rewards;
+  $("#lvl").innerHTML = `<span class="num">Lv ${R.level}</span><span class="muted">${R.title}</span>
+    <span class="meter"><div style="width:${R.progress}%"></div></span>`;
+  $("#levelStats").innerHTML = stat(`Lv ${R.level}`, R.title) + stat(R.xp, "total XP")
+    + stat(R.next_level - R.xp, `XP to level ${R.level + 1}`) + stat(`${R.badges_earned}/${R.badges.length}`, "badges");
+  $("#badgeCount").textContent = `${R.badges_earned} of ${R.badges.length}`;
+  $("#badges").innerHTML = R.badges.map(b => `<div class="badge ${b.earned ? "" : "locked"}" title="${esc(b.description)}">
+    <div class="ic">${b.icon}</div><strong class="small">${esc(b.name)}</strong><div class="muted small">${esc(b.description)}</div></div>`).join("");
+  $("#calendars").innerHTML = S.habits.map(h => `<div style="margin-top:12px"><strong class="small">${esc(h.name)}</strong>
+    <span class="muted small">· ${h.rate30}% last 30 days · best ${h.best}</span>
+    <div class="cal">${h.calendar.map(c => `<i class="${c.state}" title="${c.day}: ${c.state}"></i>`).join("")}</div></div>`).join("")
+    || '<p class="muted">No habits yet.</p>';
+  // --- check-in
+  $("#checkinDay").textContent = S.day;
+  const f = $("#checkinFields");
+  if (f.dataset.day !== S.day || !f.children.length) {
+    f.innerHTML = S.metrics.map(mt => `<label for="m-${mt.key}">${mt.label} <span class="muted small">(${mt.higher_is_better ? "target ≥" : "target ≤"} ${mt.target}${mt.unit && !mt.unit.startsWith("/") ? " " : ""}${mt.unit})</span></label>
+      <input id="m-${mt.key}" name="${mt.key}" type="number" step="${mt.key === "sleep" || mt.key === "screen" ? 0.5 : 1}" min="${mt.minimum}" max="${mt.maximum}" value="${S.checkin[mt.key] ?? ""}">`).join("");
+    f.dataset.day = S.day;
+  }
+  $("#checkinSummary").innerHTML = "<tr><th>Metric</th><th>Average</th><th>On target</th></tr>" + S.checkin_summary.map(r =>
+      `<tr><td>${r.label}</td><td>${r.average ?? "–"} ${r.average == null ? "" : r.unit}</td><td>${r.on_target}/${r.logged_days} days</td></tr>`).join("");
+}
+
+// ---------------------------------------------------------------- events
+$("#tabs").onclick = e => {
+  const tab = e.target.dataset.tab; if (!tab) return;
+  $$("#tabs button").forEach(b => b.classList.toggle("on", b === e.target));
+  $$("[data-panel]").forEach(p => p.classList.toggle("hidden", p.dataset.panel !== tab));
+  location.hash = tab;
+};
+$("#prev").onclick = () => shift(-1); $("#next").onclick = () => shift(1);
+$("#todayBtn").onclick = () => { day = localISO(); load(); };
+$("#pick").onchange = e => { if (e.target.value) { day = e.target.value; load(); } };
+const formData = f => Object.fromEntries(new FormData(f).entries());
+function bind(id, fn) {
+  $(id).onsubmit = async e => {
+    e.preventDefault();
+    if (await fn(formData(e.target), e.target)) { e.target.reset(); render(); }
+  };
+}
+bind("#taskForm", d => act("task_add", d));
+bind("#deadlineForm", d => act("task_add", {...d, category: "university", priority: "high"}));
+bind("#studyForm", d => act("study_add", d));
+bind("#habitForm", d => act("habit_add", d));
+$("#lvl").onclick = () => $('#tabs [data-tab="progress"]').click();
+// ------------------------------------------------------------------ focus timer
+let focusLeft = 25 * 60, focusTimer = null, focusEnd = 0;
+const showTimer = () => { $("#timer").textContent = `${pad(Math.floor(focusLeft / 60))}:${pad(focusLeft % 60)}`;
+  document.title = focusTimer ? `${$("#timer").textContent} · Focus` : "Habit Tracker · Student Planner"; };
+function beep() {
+  try { const a = new AudioContext(), o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 880;
+    o.start(); o.stop(a.currentTime + 0.6); } catch (e) {}
+}
+$("#focusLen").onchange = () => { if (!focusTimer) { focusLeft = +$("#focusLen").value * 60; showTimer(); } };
+$("#focusStart").onclick = () => {
+  if (focusTimer) { clearInterval(focusTimer); focusTimer = null; $("#focusStart").textContent = "Resume"; showTimer(); return; }
+  if (!$("#focusCourse").value.trim()) { toast("Type the course you're studying first."); return; }
+  focusEnd = Date.now() + focusLeft * 1000; $("#focusStart").textContent = "Pause";
+  focusTimer = setInterval(async () => {
+    focusLeft = Math.max(0, Math.round((focusEnd - Date.now()) / 1000)); showTimer();
+    if (focusLeft === 0) {
+      clearInterval(focusTimer); focusTimer = null; beep(); $("#focusStart").textContent = "Start";
+      const minutes = +$("#focusLen").value; day = localISO();
+      if (await act("study_add", {course: $("#focusCourse").value.trim(), minutes, note: "focus timer"}))
+        toast(`Nice! ${minutes} min of ${$("#focusCourse").value.trim()} logged. Take a break.`, true);
+      focusLeft = minutes * 60; showTimer();
+    }
+  }, 500);
+};
+$("#focusReset").onclick = () => { clearInterval(focusTimer); focusTimer = null; focusLeft = +$("#focusLen").value * 60;
+  $("#focusStart").textContent = "Start"; showTimer(); };
+bind("#limitForm", d => act("limit_set", d));
+bind("#moneyForm", d => act("money_add", {...d, is_income: d.type === "income"}));
+bind("#eventForm", d => act("event_add", d.repeat === "once" ? {...d, weekday: null} : {...d, on: null}));
+bind("#routineForm", d => act("routine_add", {name: d.name, time_of_day: d.time_of_day,
+  steps: d.steps.split("\n").map(s => s.trim()).filter(Boolean).map(s => s.startsWith("@") ? {habit: s.slice(1).trim()} : {label: s})}));
+$("#resetBtn").onclick = () => {
+  const answer = prompt("This erases ALL habits, tasks, routines, timetable, check-ins and money entries. Type ERASE to confirm.");
+  if (answer !== null) act("reset_all", {confirm: answer.trim().toUpperCase()}).then(ok => ok && toast("All data erased. Start adding your own!", true));
+};
+$("#checkinForm").onsubmit = e => { e.preventDefault(); act("checkin", {values: formData(e.target)}); };
+$("#moneyForm [name=type]").onchange = () => render();
+const ef = $("#eventForm");
+const syncEventForm = () => {
+  ef.on.classList.toggle("hidden", ef.repeat.value !== "once"); ef.weekday.classList.toggle("hidden", ef.repeat.value === "once");
+  ef.on.required = ef.repeat.value === "once"; ef.hourly_rate.classList.toggle("hidden", ef.kind.value !== "shift");
+};
+ef.repeat.onchange = syncEventForm; ef.kind.onchange = syncEventForm; ef.onreset = () => setTimeout(syncEventForm);
+if (location.hash) { const b = $(`#tabs [data-tab="${location.hash.slice(1)}"]`); if (b) b.click(); }
+(async () => {
+  const me = await api("/api/me");
+  if (me) ME = me;
+  renderAccount();
+  if (ME.multi_user && !ME.user) { showAuth(true); } else { await load(); }
+  syncEventForm();
+})();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+</script>
+</body>
+</html>
