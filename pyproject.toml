@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "habit-tracker"
+version = "1.0.0"
+description = "Command line habit tracker built with OOP and functional Python"
+readme = "README.md"
+requires-python = ">=3.8"
+authors = [{ name = "Taha Izhar" }]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+habit = "habit_tracker.cli:main"
+
+[tool.setuptools]
+packages = ["habit_tracker"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
