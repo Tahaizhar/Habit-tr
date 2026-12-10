@@ -10,6 +10,7 @@ import argparse
 import csv
 import json
 import os
+import sqlite3
 import sys
 from datetime import date, datetime, timedelta
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, TextIO
@@ -30,7 +31,10 @@ def table(headers: Sequence[str], rows: Iterable[Sequence[object]]) -> str:
     """Format rows as a plain text table."""
     data = [list(map(str, headers))] + [list(map(str, r)) for r in rows]
     widths = [max(len(row[i]) for row in data) for i in range(len(headers))]
-    line = lambda row: "  ".join(cell.ljust(w) for cell, w in zip(row, widths)).rstrip()
+
+    def line(row: Sequence[str]) -> str:
+        return "  ".join(cell.ljust(w) for cell, w in zip(row, widths)).rstrip()
+
     return "\n".join([line(data[0]), line(["-" * w for w in widths])] + list(map(line, data[1:])))
 
 
@@ -44,10 +48,26 @@ def parse_moment(text: Optional[str]) -> Optional[datetime]:
         raise argparse.ArgumentTypeError(f"Invalid date/time '{text}', use YYYY-MM-DD[ HH:MM].") from exc
 
 
-def seed(repository: HabitRepository, recent: bool = True, out: Optional[TextIO] = None) -> int:
-    """Insert the five predefined habits that are not stored yet. Returns how many."""
+def positive_int(text: str) -> int:
+    """argparse type for options such as ``--days`` that must be 1 or more."""
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"'{text}' is not a whole number of 1 or more.")
+    return value
+
+
+def seed(repository: HabitRepository, recent: bool = True, out: Optional[TextIO] = None,
+         today: Optional[date] = None) -> int:
+    """Insert the five predefined habits that are not stored yet. Returns how many.
+
+    With ``recent`` the example data ends the day before ``today`` (default:
+    the real date), otherwise it keeps its original fixture dates.
+    """
     out = out or sys.stdout
-    end = date.today() - timedelta(days=1) if recent else None
+    end = (today or date.today()) - timedelta(days=1) if recent else None
     existing = {h.name.lower() for h in repository.all()}
     new = [h for h in predefined_habits(end=end) if h.name.lower() not in existing]
     for habit in new:
@@ -59,9 +79,9 @@ def seed(repository: HabitRepository, recent: bool = True, out: Optional[TextIO]
     return len(new)
 
 
-def seed_student(tracker: HabitTracker, out: Optional[TextIO] = None) -> None:
+def seed_student(tracker: HabitTracker, out: Optional[TextIO] = None, today: Optional[date] = None) -> None:
     """Add the example student planner data (routines, tasks, timetable, budget) where empty."""
-    today = date.today()
+    today = today or date.today()
     seed_planner(Planner(tracker), today)
     seed_life(Life(tracker.repository.connection), today)
     print("Loaded example routines, tasks, deadlines, timetable and budget.", file=out or sys.stdout)
@@ -91,11 +111,14 @@ class Commands:
                  f"Check it off with: check \"{habit.name}\"")
 
     def delete(self, name: str) -> None:
-        self.tracker.delete(name)
-        self.say(f"Deleted '{name}' and its history.")
+        habit = self.tracker.get(name)
+        self.tracker.delete(habit.name)
+        self.say(f"Deleted '{habit.name}' and its history.")
 
     def check(self, name: str, note: Optional[str] = None, at: Optional[datetime] = None) -> None:
         moment = at or self.now
+        if moment > self.now:
+            raise ValueError(f"Cannot check off in the future ({moment:%Y-%m-%d %H:%M}).")
         habit = self.tracker.get(name)
         already = habit.is_completed_in_period(moment)
         self.tracker.check_off(name, at=moment, note=note)
@@ -199,8 +222,14 @@ class Commands:
 
     def momentum(self) -> None:
         habits = self.tracker.habits()
+        if not habits:
+            self.say("No habits yet.")
+            return
         rows = sorted(((h.name, analytics.momentum_score(h, self.now)) for h in habits), key=lambda r: -r[1])
-        bar = lambda score: "█" * (score // 10) + "·" * (10 - score // 10)
+
+        def bar(score: int) -> str:
+            return "█" * (score // 10) + "·" * (10 - score // 10)
+
         self.say(table(["Habit", "Momentum", ""], [(n, f"{s}/100", bar(s)) for n, s in rows]))
 
     def weekdays(self, name: str) -> None:
@@ -282,7 +311,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("history", help="list the check-offs of one habit")
     p.add_argument("name")
-    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--limit", type=positive_int, default=20, help="how many check-offs (default: 20)")
 
     sub.add_parser("today", help="what is done, what is still to do, which streaks are at risk")
 
@@ -290,7 +319,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("name", nargs="?")
 
     p = sub.add_parser("struggle", help="habits you struggled with most recently")
-    p.add_argument("--days", type=int, default=30)
+    p.add_argument("--days", type=positive_int, default=30, help="size of the window (default: 30)")
 
     sub.add_parser("momentum", help="recency weighted consistency score per habit")
 
@@ -299,7 +328,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("heatmap", help="calendar heatmap of a habit")
     p.add_argument("name")
-    p.add_argument("--weeks", type=int, default=8)
+    p.add_argument("--weeks", type=positive_int, default=8, help="how many weeks to show (default: 8)")
 
     p = sub.add_parser("export", help="export all habits to JSON or CSV")
     p.add_argument("path")
@@ -339,6 +368,7 @@ def run(args: argparse.Namespace, tracker: HabitTracker, out: Optional[TextIO] =
         h = tracker.edit(args.name, args.rename, args.description, args.target)
         cmd.say(f"Updated '{h.name}' ({h.target}x per {h.periodicity.noun}).")
     elif c == "delete":
+        tracker.get(args.name)  # fail before asking if the habit does not exist
         if not args.yes and ask(f"Delete '{args.name}' and all its history? [y/N] ").strip().lower() != "y":
             print("Cancelled.", file=out)
             return 1
@@ -367,9 +397,9 @@ def run(args: argparse.Namespace, tracker: HabitTracker, out: Optional[TextIO] =
     elif c == "export":
         cmd.export(args.path, args.format or ("csv" if args.path.lower().endswith(".csv") else "json"))
     elif c == "seed":
-        seed(tracker.repository, recent=not args.fixed, out=out)
+        seed(tracker.repository, recent=not args.fixed, out=out, today=now.date())
         if args.student:
-            seed_student(tracker, out)
+            seed_student(tracker, out, today=now.date())
     else:
         interactive_menu(cmd, ask=ask)
     return 0
@@ -401,7 +431,7 @@ def interactive_menu(cmd: Commands, ask: Callable[[str], str] = input) -> None:
         "2": lambda: cmd.create(ask("Name: "), ask("Periodicity (daily/weekly/monthly): "), ask("Task description: ")),
         "3": lambda: cmd.check(pick_name(), ask("Note (optional): ").strip() or None),
         "4": lambda: cmd.show(pick_name()),
-        "5": lambda: (lambda n: cmd.delete(n) if ask(f"Really delete '{n}'? [y/N] ").lower() == "y"
+        "5": lambda: (lambda n: cmd.delete(n) if ask(f"Really delete '{n}'? [y/N] ").strip().lower() == "y"
                       else cmd.say("Cancelled."))(pick_name()),
         "6": lambda: cmd.heatmap(pick_name()),
         "7": cmd.longest,
@@ -414,19 +444,19 @@ def interactive_menu(cmd: Commands, ask: Callable[[str], str] = input) -> None:
         cmd.say(MENU)
         try:
             choice = ask("Choose an option: ").strip()
-        except EOFError:
-            choice = "0"
-        if choice in ("0", "q", "quit", "exit"):
-            cmd.say("Bye! Keep the streaks going.")
-            return
-        action = actions.get(choice)
-        if action is None:
-            cmd.say("Unknown option.")
-            continue
-        try:
+            if choice in ("0", "q", "quit", "exit"):
+                break
+            action = actions.get(choice)
+            if action is None:
+                cmd.say("Unknown option.")
+                continue
             action()
         except (ValueError, HabitNotFoundError) as exc:
             cmd.say(f"Error: {exc}")
+        except (EOFError, KeyboardInterrupt):  # Ctrl+D / Ctrl+C leave the menu cleanly
+            cmd.say()
+            break
+    cmd.say("Bye! Keep the streaks going.")
 
 
 # --------------------------------------------------------------------- main
@@ -435,13 +465,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     is_new = args.db == ":memory:" or not os.path.exists(args.db)
-    with HabitRepository(args.db) as repository:
-        if is_new and args.command != "seed":
-            print(f"New database '{args.db}'.", end=" ")
-            seed(repository, recent=True)
-            seed_student(HabitTracker(repository))
-        try:
+    today = (args.as_of or datetime.now()).date()
+    try:
+        with HabitRepository(args.db) as repository:
+            if is_new and args.command != "seed":
+                print(f"New database '{args.db}'.", end=" ")
+                seed(repository, recent=True, today=today)
+                seed_student(HabitTracker(repository), today=today)
             return run(args, HabitTracker(repository))
-        except (ValueError, LookupError) as exc:
-            print(f"Error: {exc}", file=sys.stderr)
-            return 2
+    except (ValueError, LookupError, OSError, sqlite3.Error) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("\nCancelled.", file=sys.stderr)
+        return 130

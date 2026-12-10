@@ -78,16 +78,25 @@ def predefined_habits(end: Optional[date] = None) -> List[Habit]:
 
     Args:
         end: Last day of the example data. Defaults to ``FIXTURE_END``. Pass
-            e.g. yesterday's date to get demo data that feels current. Only
-            the fixed dates (the default) have the documented known answers;
-            shifted data can fall into different calendar weeks.
+            e.g. yesterday's date to get demo data that feels current.
+
+    Daily habits are shifted day by day so that their data ends on ``end``.
+    Weekly habits are shifted by whole weeks so that every check-off stays in
+    the same ISO week relative to the others; the last week becomes the week
+    containing ``end`` and check-offs that would land after ``end`` are moved
+    to ``end``. This keeps the known answers in the table above (longest
+    streaks, missed periods) for any ``end`` date, not only the default one.
     """
-    shift = timedelta(days=(end - FIXTURE_END).days) if end else timedelta(0)
-    created = datetime.combine(FIXTURE_START, time(6, 0)) + shift
+    end = end or FIXTURE_END
+    day_shift = end - FIXTURE_END
+    week_shift = timedelta(weeks=Periodicity.WEEKLY.period_index(end) - Periodicity.WEEKLY.period_index(FIXTURE_END))
 
     def build(name: str, periodicity: Periodicity, description: str, entries: List[tuple]) -> Habit:
+        shift = day_shift if periodicity is Periodicity.DAILY else week_shift
+        created = datetime.combine(FIXTURE_START + shift, time(6, 0))
         completions = [
-            Completion(datetime.combine(FIXTURE_START + timedelta(days=d), at) + shift, note)
+            Completion(min(datetime.combine(FIXTURE_START + timedelta(days=d) + shift, at),
+                           datetime.combine(end, at)), note)
             for d, at, note in entries
         ]
         return Habit(name, periodicity, description, created, completions)

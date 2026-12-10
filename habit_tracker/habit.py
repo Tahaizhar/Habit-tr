@@ -77,7 +77,7 @@ class Habit:
                 f"Cannot check off '{self.name}' before it was created "
                 f"({self.created_at:%Y-%m-%d %H:%M})."
             )
-        completion = Completion(moment, note.strip() if note else None)
+        completion = Completion(moment, (note or "").strip() or None)
         self.completions.append(completion)
         self.completions.sort(key=lambda c: c.completed_at)
         return completion
